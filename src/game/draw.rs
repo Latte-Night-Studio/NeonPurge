@@ -360,20 +360,20 @@ impl Game {
 
         let right = format!("{} {:06}", text.best, self.high_score.max(self.score));
         let rw = c.text_width(&right, 2);
-        c.text_shadow(&right, W - 48 - rw, 40, 2, C_DIM, 0.9);
+        c.text_shadow(&right, self.w - 48 - rw, 40, 2, C_DIM, 0.9);
         let kills = format!("{} {}", text.kills, self.kills);
         let kw = c.text_width(&kills, 2);
-        c.text_shadow(&kills, W - 48 - kw, 74, 2, C_DIM, 0.75);
+        c.text_shadow(&kills, self.w - 48 - kw, 74, 2, C_DIM, 0.75);
 
         if self.sound_muted {
             let off = text.sound_off;
             let ow = c.text_width(off, 1);
-            c.text_shadow(off, W - 48 - ow, 106, 1, rgb(255, 160, 90), 0.8);
+            c.text_shadow(off, self.w - 48 - ow, 106, 1, rgb(255, 160, 90), 0.8);
         }
 
         if self.banner_t > 0.0 && !self.banner.is_empty() {
             let a = (self.banner_t * 2.0).min(1.0);
-            c.text_center_shadow(&self.banner, W / 2, 142, 5, C_WHITE, a);
+            c.text_center_shadow(&self.banner, self.w / 2, 142, 5, C_WHITE, a);
         }
 
         if self.run_time < 14.0 {
@@ -383,7 +383,7 @@ impl Game {
             } else {
                 text.hint
             };
-            c.text_center(hint, W / 2, 196, 2, rgb(140, 165, 190), a);
+            c.text_center(hint, self.w / 2, 196, 2, rgb(140, 165, 190), a);
         }
 
         // Health.
@@ -436,9 +436,9 @@ impl Game {
         let name = text.weapons[w];
         let role = text.roles[w];
         let nw = c.text_width(name, 2);
-        c.text_shadow(name, W - 48 - nw, H - 178, 2, C_WHITE, 0.9);
+        c.text_shadow(name, self.w - 48 - nw, H - 178, 2, C_WHITE, 0.9);
         let rw = c.text_width(role, 1);
-        c.text(role, W - 48 - rw, H - 160, 1, def.color, 0.9);
+        c.text(role, self.w - 48 - rw, H - 160, 1, def.color, 0.9);
 
         let melee = def.kind == WeaponKind::Melee;
         let reloading = self.player.reload[w] > 0.0;
@@ -459,19 +459,19 @@ impl Game {
             C_WHITE
         };
         let aw = c.text_width(&ammo_text, 4);
-        c.text_shadow(&ammo_text, W - 48 - aw, H - 136, 4, ammo_col, 1.0);
+        c.text_shadow(&ammo_text, self.w - 48 - aw, H - 136, 4, ammo_col, 1.0);
 
-        c.rect(W - 268, H - 96, 220, 6, rgb(18, 22, 30));
+        c.rect(self.w - 268, H - 96, 220, 6, rgb(18, 22, 30));
         if melee {
             let pulse = 0.55 + 0.45 * (self.time * 3.0).sin();
-            c.rect(W - 268, H - 96, 220, 6, lerp_color(rgb(20, 40, 40), def.color, pulse));
+            c.rect(self.w - 268, H - 96, 220, 6, lerp_color(rgb(20, 40, 40), def.color, pulse));
         } else if reloading {
             let frac = (1.0 - self.player.reload[w] / def.reload_time).clamp(0.0, 1.0);
-            c.rect(W - 268, H - 96, (220.0 * frac) as i32, 6, rgb(255, 190, 80));
+            c.rect(self.w - 268, H - 96, (220.0 * frac) as i32, 6, rgb(255, 190, 80));
         } else {
             let frac = self.player.ammo[w] as f32 / def.mag.max(1) as f32;
             c.rect(
-                W - 268,
+                self.w - 268,
                 H - 96,
                 (220.0 * frac) as i32,
                 6,
@@ -483,7 +483,7 @@ impl Game {
         let slot_w = 26;
         let slot_gap = 4;
         let total_w = WEAPON_COUNT as i32 * (slot_w + slot_gap) - slot_gap;
-        let sx0 = W - 48 - total_w;
+        let sx0 = self.w - 48 - total_w;
         let sy = H - 70;
         for (i, slot) in WEAPONS.iter().enumerate() {
             let sx = sx0 + i as i32 * (slot_w + slot_gap);
@@ -623,7 +623,7 @@ impl Game {
     fn draw_title(&self, c: &mut Canvas) {
         let text = lang::text(self.settings.lang);
         let t = self.time;
-        let center = Vec2::new(W as f32 * 0.5, H as f32 * 0.5);
+        let center = Vec2::new(self.w as f32 * 0.5, H as f32 * 0.5);
 
         for i in 0..6 {
             let r = 150.0 + i as f32 * 88.0 + (t * 0.6 + i as f32).sin() * 10.0;
@@ -638,7 +638,8 @@ impl Game {
 
         for i in 0..70 {
             let seed = i as f32 * 37.7;
-            let x = ((seed * 13.0 + t * (10.0 + (i % 7) as f32 * 3.0)) % (W as f32 + 120.0)) - 60.0;
+            let x = ((seed * 13.0 + t * (10.0 + (i % 7) as f32 * 3.0)) % (self.w as f32 + 120.0))
+                - 60.0;
             let y = ((seed * 7.3 + t * (6.0 + (i % 5) as f32 * 4.0)) % (H as f32 + 120.0)) - 60.0;
             let col = if i % 2 == 0 { C_PLAYER } else { C_GRUNT };
             c.circle(Vec2::new(x, y), 1.6, col, 0.22);
@@ -664,14 +665,14 @@ impl Game {
         let title = "NEON PURGE";
         let scale = 10;
         let tw = c.text_width(title, scale);
-        let tx = (W - tw) / 2;
+        let tx = (self.w - tw) / 2;
         let ty = 70;
         c.text(title, tx - 5, ty, scale, rgb(255, 0, 110), 0.55);
         c.text(title, tx + 5, ty, scale, rgb(0, 255, 230), 0.55);
         c.text_shadow(title, tx, ty, scale, C_WHITE, 1.0);
 
-        c.text_center(text.subtitle, W / 2, 156, 2, C_DIM, 0.95);
-        c.rect(W / 2 - 320, 188, 640, 1, rgb(40, 60, 90));
+        c.text_center(text.subtitle, self.w / 2, 156, 2, C_DIM, 0.95);
+        c.rect(self.w / 2 - 320, 188, 640, 1, rgb(40, 60, 90));
 
         // Controls, left column. The touch build swaps the keyboard list for
         // its on-screen stick and button layout.
@@ -689,7 +690,7 @@ impl Game {
         }
 
         // Buttons, right column.
-        let buttons = ui::title_buttons();
+        let buttons = ui::title_buttons(self.w);
         for (rect, action) in buttons.iter() {
             let (hovered, pressed) = self.hovered_pressed(*rect);
             let label = match action {
@@ -711,21 +712,21 @@ impl Game {
 
         let best = format!("{} {:06}", text.best, self.high_score);
         let bw = c.text_width(&best, 2);
-        c.text_shadow(&best, W - 48 - bw, 40, 2, C_DIM, 0.85);
+        c.text_shadow(&best, self.w - 48 - bw, 40, 2, C_DIM, 0.85);
         let footer = if cfg!(target_os = "android") {
             text.footer_touch
         } else {
             text.esc_hint
         };
-        c.text_center(footer, W / 2, H - 46, 1, rgb(85, 100, 120), 0.65);
+        c.text_center(footer, self.w / 2, H - 46, 1, rgb(85, 100, 120), 0.65);
     }
 
     fn draw_pause(&self, c: &mut Canvas) {
         let text = lang::text(self.settings.lang);
         c.overlay(rgb(4, 6, 14), 0.72);
-        c.text_center_shadow(text.paused, W / 2, 190, 7, C_WHITE, 1.0);
+        c.text_center_shadow(text.paused, self.w / 2, 190, 7, C_WHITE, 1.0);
 
-        let buttons = ui::pause_buttons();
+        let buttons = ui::pause_buttons(self.w);
         for (rect, action) in buttons.iter() {
             let (hovered, pressed) = self.hovered_pressed(*rect);
             let label = match action {
@@ -744,7 +745,7 @@ impl Game {
         };
         c.text_center(
             resume_hint,
-            W / 2,
+            self.w / 2,
             buttons[3].0.y + buttons[3].0.h + 26,
             1,
             rgb(120, 140, 165),
@@ -756,13 +757,13 @@ impl Game {
         let text = lang::text(self.settings.lang);
         let a = (self.death_t * 2.5).min(0.7);
         c.overlay(rgb(30, 0, 10), a);
-        c.glow(Vec2::new(W as f32 * 0.5, 250.0), 360.0, rgb(255, 40, 80), 0.22);
+        c.glow(Vec2::new(self.w as f32 * 0.5, 250.0), 360.0, rgb(255, 40, 80), 0.22);
 
         let pulse = 0.6 + 0.4 * (self.time * 4.0).sin();
-        c.text_center_shadow(text.died, W / 2, 165, 8, rgb(255, 80, 100), 1.0);
+        c.text_center_shadow(text.died, self.w / 2, 165, 8, rgb(255, 80, 100), 1.0);
         c.text_center(
             &format!("{}  {:06}", text.score, self.score),
-            W / 2,
+            self.w / 2,
             268,
             3,
             C_WHITE,
@@ -770,7 +771,7 @@ impl Game {
         );
         c.text_center(
             &format!("{}  {}     {}  {}", text.wave, self.wave, text.kills, self.kills),
-            W / 2,
+            self.w / 2,
             312,
             2,
             rgb(205, 160, 175),
@@ -778,11 +779,11 @@ impl Game {
         );
 
         if self.new_record {
-            c.text_center(text.new_record, W / 2, 350, 3, rgb(255, 220, 90), pulse);
+            c.text_center(text.new_record, self.w / 2, 350, 3, rgb(255, 220, 90), pulse);
         } else {
             c.text_center(
                 &format!("{}  {:06}", text.best, self.high_score),
-                W / 2,
+                self.w / 2,
                 350,
                 2,
                 C_DIM,
@@ -790,7 +791,7 @@ impl Game {
             );
         }
 
-        let buttons = ui::dead_buttons();
+        let buttons = ui::dead_buttons(self.w);
         for (rect, action) in buttons.iter() {
             let (hovered, pressed) = self.hovered_pressed(*rect);
             let label = match action {
@@ -808,7 +809,7 @@ impl Game {
         };
         c.text_center(
             menu_hint,
-            W / 2,
+            self.w / 2,
             buttons[2].0.y + buttons[2].0.h + 25,
             1,
             rgb(130, 150, 170),
@@ -820,16 +821,16 @@ impl Game {
         let text = lang::text(self.settings.lang);
         c.overlay(rgb(3, 5, 12), 0.78);
 
-        let panel = Rect::new(140, 70, 1000, 580);
+        let panel = Rect::new((self.w - 1000) / 2, 70, 1000, 580);
         c.rect_blend(panel.x, panel.y, panel.w, panel.h, rgb(8, 12, 22), 0.94);
         c.rect_outline(panel.x, panel.y, panel.w, panel.h, 2, rgb(45, 70, 105), 0.9);
         c.rect(panel.x, panel.y, panel.w, 3, C_ACCENT);
-        c.text_center_shadow(text.settings, W / 2, panel.y + 34, 5, C_WHITE, 1.0);
+        c.text_center_shadow(text.settings, self.w / 2, panel.y + 34, 5, C_WHITE, 1.0);
 
         // Display mode.
         if !cfg!(target_os = "android") {
-            c.text_center(text.display_mode, W / 2, 140, 2, C_DIM, 0.95);
-            for (rect, action) in ui::settings_display_buttons().iter() {
+            c.text_center(text.display_mode, self.w / 2, 140, 2, C_DIM, 0.95);
+            for (rect, action) in ui::settings_display_buttons(self.w).iter() {
                 let (hovered, pressed) = self.hovered_pressed(*rect);
                 let (label, selected) = match action {
                     Action::Display(mode) => {
@@ -846,8 +847,8 @@ impl Game {
             }
 
             // Resolution.
-            c.text_center(text.resolution, W / 2, 252, 2, C_DIM, 0.95);
-            for (rect, action) in ui::settings_resolution_buttons().iter() {
+            c.text_center(text.resolution, self.w / 2, 252, 2, C_DIM, 0.95);
+            for (rect, action) in ui::settings_resolution_buttons(self.w).iter() {
                 let (hovered, pressed) = self.hovered_pressed(*rect);
                 let (label, selected) = match action {
                     Action::Resolution(resolution) => {
@@ -857,13 +858,13 @@ impl Game {
                 };
                 self.draw_button(c, *rect, &label, 2, hovered, pressed, selected);
             }
-            c.text_center(text.resolution_note, W / 2, 338, 1, rgb(100, 120, 145), 0.8);
+            c.text_center(text.resolution_note, self.w / 2, 338, 1, rgb(100, 120, 145), 0.8);
         }
 
         // Language.
         let lang_y = if cfg!(target_os = "android") { 258 } else { 358 };
-        c.text_center(text.language, W / 2, lang_y, 2, C_DIM, 0.95);
-        for (rect, action) in ui::settings_language_buttons().iter() {
+        c.text_center(text.language, self.w / 2, lang_y, 2, C_DIM, 0.95);
+        for (rect, action) in ui::settings_language_buttons(self.w).iter() {
             let (hovered, pressed) = self.hovered_pressed(*rect);
             let (label, selected) = match action {
                 Action::Language(lang) => {
@@ -880,8 +881,8 @@ impl Game {
 
         // Sound.
         let sound_y = if cfg!(target_os = "android") { 392 } else { 466 };
-        c.text_center(text.sound, W / 2, sound_y, 2, C_DIM, 0.95);
-        for (rect, action) in ui::settings_sound_buttons().iter() {
+        c.text_center(text.sound, self.w / 2, sound_y, 2, C_DIM, 0.95);
+        for (rect, action) in ui::settings_sound_buttons(self.w).iter() {
             let (hovered, pressed) = self.hovered_pressed(*rect);
             let (label, selected) = match action {
                 Action::Sound(on) => {
@@ -893,7 +894,7 @@ impl Game {
             self.draw_button(c, *rect, label, 2, hovered, pressed, selected);
         }
 
-        let (back, _) = ui::settings_back_button();
+        let (back, _) = ui::settings_back_button(self.w);
         let (hovered, pressed) = self.hovered_pressed(back);
         self.draw_button(c, back, text.back, 3, hovered, pressed, false);
         let back_hint = if cfg!(target_os = "android") {
@@ -903,7 +904,7 @@ impl Game {
         };
         c.text_center(
             back_hint,
-            W / 2,
+            self.w / 2,
             back.y + back.h + 14,
             1,
             rgb(100, 120, 145),
@@ -932,18 +933,18 @@ impl Game {
 // Static imagery, built once at startup.
 // ---------------------------------------------------------------------------
 
-pub(super) fn build_background() -> Vec<u32> {
-    let mut c = Canvas::new(W, H);
-    let cx = W as f32 * 0.5;
+pub(super) fn build_background(w: i32) -> Vec<u32> {
+    let mut c = Canvas::new(w, H);
+    let cx = w as f32 * 0.5;
     let cy = H as f32 * 0.5;
 
     for y in 0..H {
-        for x in 0..W {
+        for x in 0..w {
             let dx = (x as f32 - cx) / cx;
             let dy = (y as f32 - cy) / cy;
             let d = (dx * dx + dy * dy).sqrt().min(1.0);
             let col = lerp_color(rgb(15, 18, 32), rgb(5, 6, 12), d);
-            c.px[(y * W + x) as usize] = col;
+            c.px[(y * w + x) as usize] = col;
         }
     }
 
@@ -951,18 +952,18 @@ pub(super) fn build_background() -> Vec<u32> {
 
     let m = ARENA_MARGIN as i32;
     let mut x = m;
-    while x <= W - m {
+    while x <= w - m {
         c.rect_blend(x, m, 1, H - 2 * m, rgb(32, 48, 76), 0.32);
         x += 64;
     }
     let mut y = m;
     while y <= H - m {
-        c.rect_blend(m, y, W - 2 * m, 1, rgb(32, 48, 76), 0.32);
+        c.rect_blend(m, y, w - 2 * m, 1, rgb(32, 48, 76), 0.32);
         y += 64;
     }
 
     let mut gx = m;
-    while gx <= W - m {
+    while gx <= w - m {
         let mut gy = m;
         while gy <= H - m {
             c.circle(Vec2::new(gx as f32, gy as f32), 1.3, rgb(55, 85, 125), 0.4);
@@ -971,11 +972,11 @@ pub(super) fn build_background() -> Vec<u32> {
         gx += 64;
     }
 
-    c.rect_outline(m, m, W - 2 * m, H - 2 * m, 2, rgb(60, 90, 130), 0.55);
+    c.rect_outline(m, m, w - 2 * m, H - 2 * m, 2, rgb(60, 90, 130), 0.55);
     c.rect_outline(
         m - 4,
         m - 4,
-        W - 2 * m + 8,
+        w - 2 * m + 8,
         H - 2 * m + 8,
         1,
         rgb(30, 50, 80),
@@ -987,16 +988,16 @@ pub(super) fn build_background() -> Vec<u32> {
     let accent = rgb(90, 220, 255);
     c.rect_blend(m - 2, m - 2, bl, t, accent, 0.55);
     c.rect_blend(m - 2, m - 2, t, bl, accent, 0.55);
-    c.rect_blend(W - m - bl + 2, m - 2, bl, t, accent, 0.55);
-    c.rect_blend(W - m - 2, m - 2, t, bl, accent, 0.55);
+    c.rect_blend(w - m - bl + 2, m - 2, bl, t, accent, 0.55);
+    c.rect_blend(w - m - 2, m - 2, t, bl, accent, 0.55);
     c.rect_blend(m - 2, H - m - 2, bl, t, accent, 0.55);
     c.rect_blend(m - 2, H - m - bl + 2, t, bl, accent, 0.55);
-    c.rect_blend(W - m - bl + 2, H - m - 2, bl, t, accent, 0.55);
-    c.rect_blend(W - m - 2, H - m - bl + 2, t, bl, accent, 0.55);
+    c.rect_blend(w - m - bl + 2, H - m - 2, bl, t, accent, 0.55);
+    c.rect_blend(w - m - 2, H - m - bl + 2, t, bl, accent, 0.55);
 
     let mut sy = 0;
     while sy < H {
-        c.rect_blend(0, sy, W, 1, rgb(0, 0, 0), 0.08);
+        c.rect_blend(0, sy, w, 1, rgb(0, 0, 0), 0.08);
         sy += 3;
     }
 

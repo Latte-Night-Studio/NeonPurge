@@ -4,7 +4,6 @@
 //! use these rectangles, so a button can never react in one place and be drawn
 //! in another.
 
-use super::W;
 use crate::lang::Lang;
 use crate::math::Vec2;
 use crate::settings::{DisplayMode, Resolution};
@@ -51,8 +50,10 @@ pub enum Action {
 }
 
 /// Buttons on the title screen (right-hand column).
-pub fn title_buttons() -> [(Rect, Action); 3] {
-    let x = 740;
+///
+/// `screen_w` is the logical playfield width: `W` on desktop, wider on phones.
+pub fn title_buttons(screen_w: i32) -> [(Rect, Action); 3] {
+    let x = screen_w - 540;
     let w = 430;
     let h = 56;
     [
@@ -63,8 +64,8 @@ pub fn title_buttons() -> [(Rect, Action); 3] {
 }
 
 /// Buttons on the pause screen.
-pub fn pause_buttons() -> [(Rect, Action); 4] {
-    let x = 460;
+pub fn pause_buttons(screen_w: i32) -> [(Rect, Action); 4] {
+    let x = (screen_w - 360) / 2;
     let w = 360;
     let h = 54;
     [
@@ -76,8 +77,8 @@ pub fn pause_buttons() -> [(Rect, Action); 4] {
 }
 
 /// Buttons on the death screen.
-pub fn dead_buttons() -> [(Rect, Action); 3] {
-    let x = 460;
+pub fn dead_buttons(screen_w: i32) -> [(Rect, Action); 3] {
+    let x = (screen_w - 360) / 2;
     let w = 360;
     let h = 52;
     [
@@ -88,18 +89,20 @@ pub fn dead_buttons() -> [(Rect, Action); 3] {
 }
 
 /// Display-mode selector: windowed / borderless / fullscreen.
-pub fn settings_display_buttons() -> [(Rect, Action); 3] {
+pub fn settings_display_buttons(screen_w: i32) -> [(Rect, Action); 3] {
     let y = 174;
     let w = 280;
     let h = 48;
+    // Three 280 px buttons with 20 px gaps.
+    let x = (screen_w - 880) / 2;
     [
-        (Rect::new(200, y, w, h), Action::Display(DisplayMode::Windowed)),
+        (Rect::new(x, y, w, h), Action::Display(DisplayMode::Windowed)),
         (
-            Rect::new(500, y, w, h),
+            Rect::new(x + 300, y, w, h),
             Action::Display(DisplayMode::Borderless),
         ),
         (
-            Rect::new(800, y, w, h),
+            Rect::new(x + 600, y, w, h),
             Action::Display(DisplayMode::Fullscreen),
         ),
     ]
@@ -107,88 +110,104 @@ pub fn settings_display_buttons() -> [(Rect, Action); 3] {
 
 /// Resolution selector. Fullscreen ignores it (the monitor decides), but the
 /// value is remembered for windowed and borderless modes.
-pub fn settings_resolution_buttons() -> [(Rect, Action); 5] {
+pub fn settings_resolution_buttons(screen_w: i32) -> [(Rect, Action); 5] {
     let y = 286;
     let w = 184;
     let h = 46;
+    // Five 184 px buttons with 8 px gaps: 952 px in total.
+    let x = (screen_w - 952) / 2;
     let mut buttons = [(Rect::new(0, 0, 0, 0), Action::Back); 5];
     for (i, resolution) in Resolution::ALL.iter().enumerate() {
         buttons[i] = (
-            Rect::new(164 + i as i32 * 192, y, w, h),
+            Rect::new(x + i as i32 * 192, y, w, h),
             Action::Resolution(*resolution),
         );
     }
     buttons
 }
 
-pub fn settings_language_buttons() -> [(Rect, Action); 2] {
+pub fn settings_language_buttons(screen_w: i32) -> [(Rect, Action); 2] {
     // The Android screen skips the display and resolution rows, so the
     // remaining controls move up into the free space.
     let y = if cfg!(target_os = "android") { 292 } else { 392 };
     let w = 280;
     let h = 48;
+    // Two 280 px buttons with a 20 px gap.
+    let x = (screen_w - 580) / 2;
     [
-        (Rect::new(350, y, w, h), Action::Language(Lang::Uk)),
-        (Rect::new(650, y, w, h), Action::Language(Lang::En)),
+        (Rect::new(x, y, w, h), Action::Language(Lang::Uk)),
+        (Rect::new(x + 300, y, w, h), Action::Language(Lang::En)),
     ]
 }
 
-pub fn settings_sound_buttons() -> [(Rect, Action); 2] {
+pub fn settings_sound_buttons(screen_w: i32) -> [(Rect, Action); 2] {
     let y = if cfg!(target_os = "android") { 426 } else { 500 };
     let w = 200;
     let h = 46;
+    // Two 200 px buttons with a 40 px gap.
+    let x = (screen_w - 440) / 2;
     [
-        (Rect::new(420, y, w, h), Action::Sound(true)),
-        (Rect::new(660, y, w, h), Action::Sound(false)),
+        (Rect::new(x, y, w, h), Action::Sound(true)),
+        (Rect::new(x + 240, y, w, h), Action::Sound(false)),
     ]
 }
 
-pub fn settings_back_button() -> (Rect, Action) {
+pub fn settings_back_button(screen_w: i32) -> (Rect, Action) {
     let y = if cfg!(target_os = "android") { 520 } else { 580 };
-    (Rect::new((W - 300) / 2, y, 300, 50), Action::Back)
+    (Rect::new((screen_w - 300) / 2, y, 300, 50), Action::Back)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::H;
+    use crate::game::{H, W};
 
-    fn all_menus() -> Vec<Vec<(Rect, Action)>> {
+    fn all_menus(screen_w: i32) -> Vec<Vec<(Rect, Action)>> {
         vec![
-            title_buttons().to_vec(),
-            pause_buttons().to_vec(),
-            dead_buttons().to_vec(),
-            settings_display_buttons().to_vec(),
-            settings_resolution_buttons().to_vec(),
-            settings_language_buttons().to_vec(),
-            settings_sound_buttons().to_vec(),
-            vec![settings_back_button()],
+            title_buttons(screen_w).to_vec(),
+            pause_buttons(screen_w).to_vec(),
+            dead_buttons(screen_w).to_vec(),
+            settings_display_buttons(screen_w).to_vec(),
+            settings_resolution_buttons(screen_w).to_vec(),
+            settings_language_buttons(screen_w).to_vec(),
+            settings_sound_buttons(screen_w).to_vec(),
+            vec![settings_back_button(screen_w)],
         ]
     }
 
+    /// Desktop width plus a wide phone in landscape.
+    const WIDTHS: [i32; 2] = [W, 1600];
+
     #[test]
     fn buttons_stay_on_screen() {
-        for menu in all_menus() {
-            for (r, _) in menu {
-                assert!(r.x >= 0 && r.y >= 0, "button starts off-screen: {r:?}");
-                assert!(r.x + r.w <= W, "button overflows right: {r:?}");
-                assert!(r.y + r.h <= H, "button overflows bottom: {r:?}");
+        for screen_w in WIDTHS {
+            for menu in all_menus(screen_w) {
+                for (r, _) in menu {
+                    assert!(r.x >= 0 && r.y >= 0, "button starts off-screen: {r:?}");
+                    assert!(
+                        r.x + r.w <= screen_w,
+                        "button overflows right: {r:?} (width {screen_w})"
+                    );
+                    assert!(r.y + r.h <= H, "button overflows bottom: {r:?}");
+                }
             }
         }
     }
 
     #[test]
     fn buttons_inside_one_menu_do_not_overlap() {
-        for menu in all_menus() {
-            for i in 0..menu.len() {
-                for j in (i + 1)..menu.len() {
-                    let a = menu[i].0;
-                    let b = menu[j].0;
-                    let overlap = a.x < b.x + b.w
-                        && b.x < a.x + a.w
-                        && a.y < b.y + b.h
-                        && b.y < a.y + a.h;
-                    assert!(!overlap, "buttons overlap: {a:?} and {b:?}");
+        for screen_w in WIDTHS {
+            for menu in all_menus(screen_w) {
+                for i in 0..menu.len() {
+                    for j in (i + 1)..menu.len() {
+                        let a = menu[i].0;
+                        let b = menu[j].0;
+                        let overlap = a.x < b.x + b.w
+                            && b.x < a.x + a.w
+                            && a.y < b.y + b.h
+                            && b.y < a.y + a.h;
+                        assert!(!overlap, "buttons overlap: {a:?} and {b:?}");
+                    }
                 }
             }
         }
@@ -196,7 +215,7 @@ mod tests {
 
     #[test]
     fn every_resolution_has_a_button() {
-        let buttons = settings_resolution_buttons();
+        let buttons = settings_resolution_buttons(W);
         for (i, resolution) in Resolution::ALL.iter().enumerate() {
             assert_eq!(buttons[i].1, Action::Resolution(*resolution));
         }

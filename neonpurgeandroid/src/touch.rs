@@ -16,19 +16,12 @@ use crate::math::Vec2;
 pub const STICK_RADIUS: f32 = 120.0;
 /// Below this fraction of the stick radius the stick counts as centred.
 const DEAD_ZONE: f32 = 0.20;
-/// Contacts that start left of this line drive movement, the rest aim.
-const SPLIT_X: f32 = 500.0;
 
 const LEFT_CENTER: Vec2 = Vec2::new(215.0, 490.0);
-const RIGHT_CENTER: Vec2 = Vec2::new(930.0, 495.0);
 
-const PAUSE_CENTER: Vec2 = Vec2::new(1218.0, 150.0);
 const PAUSE_RADIUS: f32 = 30.0;
 
 const ACTION_RADIUS: f32 = 41.0;
-const RELOAD_CENTER: Vec2 = Vec2::new(1178.0, 280.0);
-const DASH_CENTER: Vec2 = Vec2::new(1178.0, 380.0);
-const SWAP_CENTER: Vec2 = Vec2::new(1178.0, 480.0);
 
 const SLOT_W: i32 = 54;
 const SLOT_H: i32 = 46;
@@ -98,11 +91,13 @@ pub struct Touch {
 
     aim_dir: Vec2,
 
-    /// Full-screen transform from screen pixels to buffer pixels.
-    scale_x: f32,
-    scale_y: f32,
+    /// Uniform transform from screen pixels to buffer pixels.
+    scale: f32,
+    offset: Vec2,
     screen_w: f32,
     screen_h: f32,
+    /// Width of the logical playfield, chosen to match the device aspect.
+    content_w: f32,
 }
 
 impl Touch {
@@ -121,46 +116,80 @@ impl Touch {
             press_dash: false,
             select: None,
             aim_dir: Vec2::new(1.0, 0.0),
-            scale_x: 1.0,
-            scale_y: 1.0,
+            scale: 1.0,
+            offset: Vec2::ZERO,
             screen_w: 0.0,
             screen_h: 0.0,
+            content_w: W as f32,
         }
     }
 
-    /// Update the mapping from the surface's pixels to the 1280x720 buffer.
-    pub fn set_viewport(&mut self, screen_w: usize, screen_h: usize) {
+    /// Update the mapping from the surface's pixels to the logical buffer.
+    ///
+    /// `content_w` is the playfield width chosen by the game; the presenter
+    /// scales the whole frame uniformly to cover the surface.
+    pub fn set_viewport(&mut self, screen_w: usize, screen_h: usize, content_w: i32) {
         let sw = screen_w.max(1) as f32;
         let sh = screen_h.max(1) as f32;
-        if (sw - self.screen_w).abs() < 0.5 && (sh - self.screen_h).abs() < 0.5 {
+        let cw = content_w.max(1) as f32;
+        if (sw - self.screen_w).abs() < 0.5
+            && (sh - self.screen_h).abs() < 0.5
+            && (cw - self.content_w).abs() < 0.5
+        {
             return;
         }
         self.screen_w = sw;
         self.screen_h = sh;
-        // The presenter stretches the frame across the whole surface, so each
-        // axis has its own scale and there is no offset.
-        self.scale_x = sw / W as f32;
-        self.scale_y = sh / crate::game::H as f32;
-        if self.scale_x <= 0.0 {
-            self.scale_x = 1.0;
+        self.content_w = cw;
+        // Same uniform cover mapping as the presenter: the larger scale wins,
+        // so the frame always fills the surface.
+        self.scale = (sw / cw).max(sh / crate::game::H as f32);
+        if !self.scale.is_finite() || self.scale <= 0.0 {
+            self.scale = 1.0;
         }
-        if self.scale_y <= 0.0 {
-            self.scale_y = 1.0;
-        }
+        self.offset = Vec2::new(
+            (sw - cw * self.scale) * 0.5,
+            (sh - crate::game::H as f32 * self.scale) * 0.5,
+        );
     }
 
     fn to_buffer(&self, x: f32, y: f32) -> Option<Vec2> {
         if x.is_finite() && y.is_finite() {
-            let p = Vec2::new(x / self.scale_x, y / self.scale_y);
+            let p = (Vec2::new(x, y) - self.offset) / self.scale;
             if p.x >= 0.0
                 && p.y >= 0.0
-                && p.x < W as f32
+                && p.x < self.content_w
                 && p.y < crate::game::H as f32
             {
                 return Some(p);
             }
         }
         None
+    }
+
+    /// Line between the movement and aim halves of the screen.
+    fn split_x(&self) -> f32 {
+        self.content_w * 0.39
+    }
+
+    fn right_center(&self) -> Vec2 {
+        Vec2::new(self.content_w - 350.0, 495.0)
+    }
+
+    fn pause_center(&self) -> Vec2 {
+        Vec2::new(self.content_w - 62.0, 150.0)
+    }
+
+    fn reload_center(&self) -> Vec2 {
+        Vec2::new(self.content_w - 102.0, 280.0)
+    }
+
+    fn dash_center(&self) -> Vec2 {
+        Vec2::new(self.content_w - 102.0, 380.0)
+    }
+
+    fn swap_center(&self) -> Vec2 {
+        Vec2::new(self.content_w - 102.0, 480.0)
     }
 
     /// Feed one Android motion event. The whole pointer set arrives with every
@@ -264,35 +293,35 @@ impl Touch {
             return;
         }
 
-        if p.dist(PAUSE_CENTER) <= PAUSE_RADIUS + 8.0 {
+        if p.dist(self.pause_center()) <= PAUSE_RADIUS + 8.0 {
             self.press_pause = true;
             self.track(id, Role::Button(Action::Pause));
             return;
         }
-        if p.dist(RELOAD_CENTER) <= ACTION_RADIUS + 6.0 {
+        if p.dist(self.reload_center()) <= ACTION_RADIUS + 6.0 {
             self.press_reload = true;
             self.track(id, Role::Button(Action::Reload));
             return;
         }
-        if p.dist(DASH_CENTER) <= ACTION_RADIUS + 6.0 {
+        if p.dist(self.dash_center()) <= ACTION_RADIUS + 6.0 {
             self.press_dash = true;
             self.track(id, Role::Button(Action::Dash));
             return;
         }
-        if p.dist(SWAP_CENTER) <= ACTION_RADIUS + 6.0 {
+        if p.dist(self.swap_center()) <= ACTION_RADIUS + 6.0 {
             self.press_swap = true;
             self.track(id, Role::Button(Action::Swap));
             return;
         }
         for i in 0..WEAPON_COUNT {
-            if weapon_rect(i).contains(p) {
+            if weapon_rect(i, self.content_w as i32).contains(p) {
                 self.select = Some(i);
                 self.track(id, Role::Button(Action::Weapon(i)));
                 return;
             }
         }
 
-        if p.x < SPLIT_X {
+        if p.x < self.split_x() {
             if self.left.is_none() {
                 self.left = Some(Stick { origin: p, pos: p });
                 self.track(id, Role::LeftStick);
@@ -384,7 +413,7 @@ impl Touch {
             if self.right.is_some() {
                 input.shoot = true;
             }
-            input.mouse = aim_point(game.player_pos(), self.aim_dir);
+            input.mouse = aim_point(game.player_pos(), self.aim_dir, self.content_w);
         } else {
             // Menus are pointer-driven only; drop any stick still held from
             // the previous match so it cannot fire on resume.
@@ -405,7 +434,7 @@ impl Touch {
     /// Draw the sticks, buttons and weapon strip on top of the arena.
     pub fn draw(&self, c: &mut Canvas, text: &lang::Text, active_weapon: usize) {
         for i in 0..WEAPON_COUNT {
-            let rect = weapon_rect(i);
+            let rect = weapon_rect(i, self.content_w as i32);
             let active = i == active_weapon;
             let color = WEAPON_COLORS[i % WEAPON_COLORS.len()];
             c.rect_blend(rect.x, rect.y, rect.w, rect.h, rgb(8, 14, 22), 0.62);
@@ -433,24 +462,46 @@ impl Touch {
             );
         }
 
-        self.draw_button(c, PAUSE_CENTER, PAUSE_RADIUS, text.pause, Action::Pause, UI_COLOR);
         self.draw_button(
             c,
-            RELOAD_CENTER,
+            self.pause_center(),
+            PAUSE_RADIUS,
+            text.pause,
+            Action::Pause,
+            UI_COLOR,
+        );
+        self.draw_button(
+            c,
+            self.reload_center(),
             ACTION_RADIUS,
             text.reload,
             Action::Reload,
             WEAPON_COLORS[1],
         );
-        self.draw_button(c, DASH_CENTER, ACTION_RADIUS, text.dash, Action::Dash, MOVE_COLOR);
-        self.draw_button(c, SWAP_CENTER, ACTION_RADIUS, text.swap, Action::Swap, AIM_COLOR);
+        self.draw_button(
+            c,
+            self.dash_center(),
+            ACTION_RADIUS,
+            text.dash,
+            Action::Dash,
+            MOVE_COLOR,
+        );
+        self.draw_button(
+            c,
+            self.swap_center(),
+            ACTION_RADIUS,
+            text.swap,
+            Action::Swap,
+            AIM_COLOR,
+        );
 
         let left_origin = self.left.as_ref().map_or(LEFT_CENTER, |s| s.origin);
         let left_pos = self.left.as_ref().map_or(LEFT_CENTER, |s| s.pos);
         self.draw_stick(c, left_origin, left_pos, self.left.is_some(), MOVE_COLOR);
 
-        let right_origin = self.right.as_ref().map_or(RIGHT_CENTER, |s| s.origin);
-        let right_pos = self.right.as_ref().map_or(RIGHT_CENTER, |s| s.pos);
+        let right_center = self.right_center();
+        let right_origin = self.right.as_ref().map_or(right_center, |s| s.origin);
+        let right_pos = self.right.as_ref().map_or(right_center, |s| s.pos);
         self.draw_stick(c, right_origin, right_pos, self.right.is_some(), AIM_COLOR);
         if let Some(stick) = &self.right {
             let knob = stick.pos - stick.origin;
@@ -506,9 +557,9 @@ impl Touch {
     }
 }
 
-fn weapon_rect(index: usize) -> crate::ui::Rect {
+fn weapon_rect(index: usize, width: i32) -> crate::ui::Rect {
     let total = WEAPON_COUNT as i32 * (SLOT_W + SLOT_GAP) - SLOT_GAP;
-    let x0 = (W - total) / 2;
+    let x0 = (width - total) / 2;
     crate::ui::Rect::new(x0 + index as i32 * (SLOT_W + SLOT_GAP), SLOT_Y, SLOT_W, SLOT_H)
 }
 
@@ -517,12 +568,12 @@ fn weapon_rect(index: usize) -> crate::ui::Rect {
 /// The aim point is pushed a fixed distance along the stick direction, then
 /// pulled back so the crosshair stays inside the arena. Only the distance is
 /// shortened, never the direction, so firing stays true even at the walls.
-fn aim_point(origin: Vec2, dir: Vec2) -> Vec2 {
+fn aim_point(origin: Vec2, dir: Vec2, width: f32) -> Vec2 {
     const REACH: f32 = 360.0;
     const MARGIN: f32 = 26.0;
     let mut reach = REACH;
     if dir.x > 1e-4 {
-        reach = reach.min((W as f32 - MARGIN - origin.x) / dir.x);
+        reach = reach.min((width - MARGIN - origin.x) / dir.x);
     } else if dir.x < -1e-4 {
         reach = reach.min((MARGIN - origin.x) / dir.x);
     }

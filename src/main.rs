@@ -155,8 +155,8 @@ fn report_fatal(message: &str) {
 }
 
 fn run() -> Result<(), minifb::Error> {
-    let mut canvas = Canvas::new(W, H);
     let mut game = Game::new();
+    let mut canvas = Canvas::new(game.width(), H);
     let mut audio = Audio::new();
 
     let mut window = create_window(game.settings().display, game.settings().resolution)?;
@@ -272,7 +272,7 @@ fn run() -> Result<(), minifb::Error> {
             cursor_visible = want_cursor;
         }
 
-        window.update_with_buffer(&canvas.px, W as usize, H as usize)?;
+        window.update_with_buffer(&canvas.px, canvas.w as usize, canvas.h as usize)?;
     }
 
     Ok(())
@@ -355,7 +355,7 @@ fn audio_test() {
 fn smoke_test() {
     let dt = 1.0 / 60.0;
     let mut game = Game::new();
-    let mut canvas = Canvas::new(W, H);
+    let mut canvas = Canvas::new(game.width(), H);
 
     let mut max_score = 0;
     let mut saw_dead = false;

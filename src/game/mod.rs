@@ -662,6 +662,10 @@ pub struct Game {
     pub state: State,
     pub quit: bool,
 
+    /// Width of the playfield in logical pixels. The desktop build always uses
+    /// `W`; the Android build widens it to match the phone's aspect ratio so
+    /// the frame can fill the screen without stretching.
+    w: i32,
     bg: Vec<u32>,
     vig: Vec<f32>,
     rng: Rng,
@@ -714,16 +718,25 @@ pub struct Game {
 
 impl Game {
     pub fn new() -> Self {
+        Self::with_width(W)
+    }
+
+    /// Build a game whose playfield is `width` logical pixels wide and `H`
+    /// tall. The desktop build keeps the default `W`; the Android build picks
+    /// a width that matches the device aspect ratio.
+    pub fn with_width(width: i32) -> Self {
+        let w = width.max(480);
         let settings = Settings::load();
         Self {
             state: State::Title,
             quit: false,
-            bg: draw::build_background(),
-            vig: draw::build_vignette(W, H),
+            w,
+            bg: draw::build_background(w),
+            vig: draw::build_vignette(w, H),
             rng: Rng::new(0x9E37_79B9_7F4A_7C15),
             time: 0.0,
             run_time: 0.0,
-            player: Player::new(Vec2::new(W as f32 * 0.5, H as f32 * 0.5)),
+            player: Player::new(Vec2::new(w as f32 * 0.5, H as f32 * 0.5)),
             enemies: Vec::new(),
             bullets: Vec::new(),
             projectiles: Vec::new(),
@@ -757,11 +770,16 @@ impl Game {
             death_t: 0.0,
             banner: String::new(),
             banner_t: 0.0,
-            mouse: Vec2::new(W as f32 * 0.5, H as f32 * 0.5),
+            mouse: Vec2::new(w as f32 * 0.5, H as f32 * 0.5),
         }
     }
 
     // -- public helpers -----------------------------------------------------
+
+    /// Logical width of the playfield; `W` on desktop, wider on tall phones.
+    pub fn width(&self) -> i32 {
+        self.w
+    }
 
     pub fn state(&self) -> State {
         self.state
@@ -831,7 +849,7 @@ impl Game {
     }
 
     fn play_at(&mut self, sfx: Sfx, pos: Vec2, gain: f32) {
-        let pan = ((pos.x - self.player.pos.x) / (W as f32 * 0.5)).clamp(-1.0, 1.0);
+        let pan = ((pos.x - self.player.pos.x) / (self.w as f32 * 0.5)).clamp(-1.0, 1.0);
         let falloff = (1.0 - pos.dist(self.player.pos) / 1100.0).clamp(0.20, 1.0);
         self.push_sound(SoundEvent::new(sfx, pan, gain * falloff));
     }
@@ -909,7 +927,7 @@ impl Game {
     }
 
     fn update_settings(&mut self, input: &Input) {
-        if input.press_pause || hit(&[ui::settings_back_button()], Action::Back, input) {
+        if input.press_pause || hit(&[ui::settings_back_button(self.w)], Action::Back, input) {
             self.close_settings();
             return;
         }
@@ -917,26 +935,26 @@ impl Game {
         // so its settings screen only offers language and sound.
         #[cfg(not(target_os = "android"))]
         {
-            if let Some(action) = clicked_action(&ui::settings_display_buttons(), input) {
+            if let Some(action) = clicked_action(&ui::settings_display_buttons(self.w), input) {
                 if let Action::Display(mode) = action {
                     self.change_display(mode);
                 }
                 return;
             }
-            if let Some(action) = clicked_action(&ui::settings_resolution_buttons(), input) {
+            if let Some(action) = clicked_action(&ui::settings_resolution_buttons(self.w), input) {
                 if let Action::Resolution(resolution) = action {
                     self.change_resolution(resolution);
                 }
                 return;
             }
         }
-        if let Some(action) = clicked_action(&ui::settings_language_buttons(), input) {
+        if let Some(action) = clicked_action(&ui::settings_language_buttons(self.w), input) {
             if let Action::Language(lang) = action {
                 self.change_language(lang);
             }
             return;
         }
-        if let Some(action) = clicked_action(&ui::settings_sound_buttons(), input) {
+        if let Some(action) = clicked_action(&ui::settings_sound_buttons(self.w), input) {
             if let Action::Sound(on) = action {
                 self.set_sound(on);
             }
@@ -954,7 +972,7 @@ impl Game {
         self.quit = false;
         self.click_guard = 0.18;
         self.sounds.clear();
-        self.player = Player::new(Vec2::new(W as f32 * 0.5, H as f32 * 0.5));
+        self.player = Player::new(Vec2::new(self.w as f32 * 0.5, H as f32 * 0.5));
         self.enemies.clear();
         self.bullets.clear();
         self.projectiles.clear();
@@ -1018,7 +1036,7 @@ impl Game {
                     self.quit = true;
                     return;
                 }
-                let buttons = ui::title_buttons();
+                let buttons = ui::title_buttons(self.w);
                 if input.press_start || hit(&buttons, Action::Start, input) {
                     self.start_run();
                 } else if hit(&buttons, Action::OpenSettings, input) {
@@ -1033,7 +1051,7 @@ impl Game {
                     self.update_settings(input);
                     return;
                 }
-                let buttons = ui::pause_buttons();
+                let buttons = ui::pause_buttons(self.w);
                 if input.press_pause || hit(&buttons, Action::Resume, input) {
                     self.resume_game();
                 } else if input.press_restart || hit(&buttons, Action::Restart, input) {
@@ -1057,7 +1075,7 @@ impl Game {
                 if self.death_t <= 0.55 {
                     return;
                 }
-                let buttons = ui::dead_buttons();
+                let buttons = ui::dead_buttons(self.w);
                 if input.press_start || input.press_restart || hit(&buttons, Action::Restart, input) {
                     self.start_run();
                 } else if input.press_pause || hit(&buttons, Action::MainMenu, input) {
@@ -1215,7 +1233,7 @@ impl Game {
         self.player.pos += self.player.vel * dt;
         let r = self.player.r;
         let min = ARENA_MARGIN + r;
-        let max_x = W as f32 - ARENA_MARGIN - r;
+        let max_x = self.w as f32 - ARENA_MARGIN - r;
         let max_y = H as f32 - ARENA_MARGIN - r;
         if self.player.pos.x < min {
             self.player.pos.x = min;
@@ -1469,13 +1487,13 @@ impl Game {
         let speed = base_speed * (1.0 + w.min(9.0) * 0.022);
 
         let player_pos = self.player.pos;
-        let mut pos = Vec2::new(W as f32 * 0.5, H as f32 * 0.5);
+        let mut pos = Vec2::new(self.w as f32 * 0.5, H as f32 * 0.5);
         for _ in 0..28 {
             let ang = self.rng.range(0.0, TAU);
             let dist = self.rng.range(520.0, 780.0);
             let candidate = player_pos + Vec2::from_angle(ang) * dist;
             let clamped = Vec2::new(
-                candidate.x.clamp(ARENA_MARGIN + r, W as f32 - ARENA_MARGIN - r),
+                candidate.x.clamp(ARENA_MARGIN + r, self.w as f32 - ARENA_MARGIN - r),
                 candidate.y.clamp(ARENA_MARGIN + r, H as f32 - ARENA_MARGIN - r),
             );
             if clamped.dist(player_pos) > 260.0 {
@@ -1807,28 +1825,28 @@ mod menu_tests {
         game.sound_muted = false;
         assert_eq!(game.state, State::Title);
 
-        click(&mut game, ui::title_buttons()[1].0);
+        click(&mut game, ui::title_buttons(W)[1].0);
         assert_eq!(game.page, MenuPage::Settings);
 
-        click(&mut game, ui::settings_language_buttons()[1].0);
+        click(&mut game, ui::settings_language_buttons(W)[1].0);
         assert_eq!(game.settings.lang, Lang::En);
 
-        click(&mut game, ui::settings_display_buttons()[2].0);
+        click(&mut game, ui::settings_display_buttons(W)[2].0);
         assert_eq!(game.settings.display, DisplayMode::Fullscreen);
         assert_eq!(game.take_display_request(), Some(DisplayMode::Fullscreen));
 
-        click(&mut game, ui::settings_resolution_buttons()[2].0);
+        click(&mut game, ui::settings_resolution_buttons(W)[2].0);
         assert_eq!(game.settings.resolution, Resolution::new(1920, 1080));
         assert_eq!(game.take_display_request(), Some(DisplayMode::Fullscreen));
 
-        click(&mut game, ui::settings_sound_buttons()[1].0);
+        click(&mut game, ui::settings_sound_buttons(W)[1].0);
         assert!(!game.settings.sound);
         assert!(game.sound_muted);
 
-        click(&mut game, ui::settings_back_button().0);
+        click(&mut game, ui::settings_back_button(W).0);
         assert_eq!(game.page, MenuPage::Main);
 
-        click(&mut game, ui::title_buttons()[0].0);
+        click(&mut game, ui::title_buttons(W)[0].0);
         assert_eq!(game.state, State::Playing);
         assert!(!game.cursor_visible());
     }
@@ -1854,12 +1872,12 @@ mod menu_tests {
         game.settings = Settings::default();
         game.state = State::Dead;
         game.death_t = 1.0;
-        click(&mut game, ui::dead_buttons()[0].0);
+        click(&mut game, ui::dead_buttons(W)[0].0);
         assert_eq!(game.state, State::Playing);
 
         game.state = State::Dead;
         game.death_t = 1.0;
-        click(&mut game, ui::dead_buttons()[2].0);
+        click(&mut game, ui::dead_buttons(W)[2].0);
         assert_eq!(game.state, State::Title);
     }
 
@@ -1869,13 +1887,13 @@ mod menu_tests {
         game.settings = Settings::default();
         game.start_run();
         game.state = State::Paused;
-        click(&mut game, ui::pause_buttons()[1].0);
+        click(&mut game, ui::pause_buttons(W)[1].0);
         assert_eq!(game.page, MenuPage::Settings);
         assert_eq!(game.state, State::Paused);
-        click(&mut game, ui::settings_back_button().0);
+        click(&mut game, ui::settings_back_button(W).0);
         assert_eq!(game.page, MenuPage::Main);
         assert_eq!(game.state, State::Paused);
-        click(&mut game, ui::pause_buttons()[0].0);
+        click(&mut game, ui::pause_buttons(W)[0].0);
         assert_eq!(game.state, State::Playing);
     }
 }
